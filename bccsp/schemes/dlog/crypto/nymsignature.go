@@ -24,6 +24,15 @@ func newNymSignature(sk *math.Zr, Nym *math.G1, RNym *math.Zr, ipk *IssuerPublic
 	if sk == nil || Nym == nil || RNym == nil || ipk == nil || rng == nil {
 		return nil, errors.New("cannot create NymSignature: received nil input")
 	}
+	if sk.IsZero() {
+		return nil, errors.New("cannot create NymSignature: user secret key is zero")
+	}
+	if RNym.IsZero() {
+		return nil, errors.New("cannot create NymSignature: nym randomness is zero")
+	}
+	if Nym.IsInfinity() {
+		return nil, errors.New("cannot create NymSignature: nym is the identity")
+	}
 
 	Nonce := curve.NewRandomZr(rng)
 
@@ -102,6 +111,13 @@ func (sig *NymSignature) VerDecoded(nym *math.G1, ipk *DecodedIssuerPublicKey, m
 }
 
 func (sig *NymSignature) ver(nym *math.G1, ipk issuerKeyView, msg []byte, curve *math.Curve, tr Translator) error {
+	if nym == nil {
+		return errors.New("pseudonym signature invalid: nil nym")
+	}
+	if nym.IsInfinity() {
+		return errors.New("pseudonym signature invalid: nym is the identity")
+	}
+
 	var ProofC, ProofSSk, ProofSRNym, Nonce *math.Zr
 	err := parseCanonicalScalars(curve,
 		namedScalar{"ProofC", sig.GetProofC(), &ProofC},

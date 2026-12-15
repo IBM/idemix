@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package idemix
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -41,9 +42,16 @@ func (i *Idemix) MakeNym(sk *math.Zr, IPk *IssuerPublicKey, rng io.Reader, t Tra
 }
 
 func makeNym(sk *math.Zr, IPk *IssuerPublicKey, rng io.Reader, curve *math.Curve, t Translator) (*math.G1, *math.Zr, error) {
+	if sk == nil || sk.IsZero() {
+		return nil, nil, errors.New("invalid user secret key: zero")
+	}
+
 	// Construct a commitment to the sk
 	// Nym = h_{sk}^sk \cdot h_r^r
 	RandNym := curve.NewRandomZr(rng)
+	for RandNym.IsZero() {
+		RandNym = curve.NewRandomZr(rng)
+	}
 	HSk, err := t.G1FromProto(IPk.HSk)
 	if err != nil {
 		return nil, nil, err
@@ -69,12 +77,18 @@ func makeNymFromBytes(curve *math.Curve, raw []byte, translator Translator) (*ma
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid nym randomness: %w", err)
 	}
+	if RandNym.IsZero() {
+		return nil, nil, errors.New("invalid nym randomness: zero")
+	}
 	pk, err := translator.G1FromProto(&amcl.ECP{
 		X: raw[curve.ScalarByteSize : curve.ScalarByteSize+curve.CoordByteSize],
 		Y: raw[curve.ScalarByteSize+curve.CoordByteSize:],
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	if pk.IsInfinity() {
+		return nil, nil, errors.New("invalid nym: identity")
 	}
 
 	return pk, RandNym, nil

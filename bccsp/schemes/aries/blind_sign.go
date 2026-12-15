@@ -45,6 +45,9 @@ func ParseBlindedMessages(bytes []byte, curve *ml.Curve) (*BlindedMessages, erro
 	if err != nil {
 		return nil, fmt.Errorf("parse G1 point (C): %w", err)
 	}
+	if C.IsInfinity() {
+		return nil, errors.New("invalid blinded messages: commitment C is the identity")
+	}
 
 	offset += curve.CompressedG1ByteSize
 
@@ -52,12 +55,18 @@ func ParseBlindedMessages(bytes []byte, curve *ml.Curve) (*BlindedMessages, erro
 	if err != nil {
 		return nil, fmt.Errorf("parse G1 point (PoKC): %w", err)
 	}
+	if PoKC.IsInfinity() {
+		return nil, errors.New("invalid blinded messages: proof commitment is the identity")
+	}
 
 	offset += curve.CompressedG1ByteSize
 
 	proof, err := bbs.NewBBSLib(curve).ParseProofG1(bytes[offset:])
 	if err != nil {
 		return nil, fmt.Errorf("parse G1 proof: %w", err)
+	}
+	if proof.Commitment == nil || proof.Commitment.IsInfinity() || !PoKC.Equals(proof.Commitment) {
+		return nil, errors.New("invalid blinded messages: proof commitment mismatch")
 	}
 
 	return &BlindedMessages{
@@ -77,9 +86,30 @@ type POKOfBlindedMessages struct {
 	ProofC *bbs.ProofG1
 }
 
+func validateBlindedProof(commitment *ml.G1, proof *POKOfBlindedMessages) error {
+	if commitment == nil || commitment.IsInfinity() {
+		return errors.New("invalid blinded messages: commitment is the identity")
+	}
+	if proof == nil || proof.C == nil || proof.ProofC == nil || proof.ProofC.Commitment == nil {
+		return errors.New("invalid blinded messages: missing proof")
+	}
+	if proof.C.IsInfinity() || !proof.C.Equals(proof.ProofC.Commitment) {
+		return errors.New("invalid blinded messages: proof commitment mismatch")
+	}
+
+	return nil
+}
+
 // VerifyProof verifies the correctness of the zero knowledge
 // proof against the supplied commitment, challenge and public key.
 func (b *POKOfBlindedMessages) VerifyProof(messages []bool, commitment *ml.G1, challenge *ml.Zr, PK *bbs.PublicKey) error {
+	if err := validateBlindedProof(commitment, b); err != nil {
+		return err
+	}
+	if PK == nil || PK.PointG2 == nil {
+		return errors.New("invalid public key: nil")
+	}
+
 	pubKeyWithGenerators, err := PK.ToPublicKeyWithGenerators(len(messages))
 	if err != nil {
 		return fmt.Errorf("build generators from public key: %w", err)
@@ -106,6 +136,10 @@ func (b *POKOfBlindedMessages) VerifyProof(messages []bool, commitment *ml.G1, c
 // VerifyBlinding verifies that `msgCommit` is a valid
 // commitment of a set of messages against the appropriate bases.
 func VerifyBlinding(messageBitmap []bool, msgCommit *ml.G1, bmProof *POKOfBlindedMessages, PK *bbs.PublicKey, nonce []byte, curve *ml.Curve) error {
+	if err := validateBlindedProof(msgCommit, bmProof); err != nil {
+		return err
+	}
+
 	challengeBytes := msgCommit.Bytes()
 	challengeBytes = append(challengeBytes, bmProof.C.Bytes()...)
 	challengeBytes = append(challengeBytes, nonce...)
@@ -144,6 +178,9 @@ func BlindMessagesZr(zrs []*ml.Zr, PK *bbs.PublicKey, blindedMsgCount int, nonce
 	secrets := make([]*ml.Zr, 0, blindedMsgCount+1)
 
 	s := curve.NewRandomZr(rand.Reader)
+	for s.IsZero() {
+		s = curve.NewRandomZr(rand.Reader)
+	}
 
 	commit.Commit(pubKeyWithGenerators.H0)
 	cb.Add(pubKeyWithGenerators.H0, s)
@@ -179,6 +216,10 @@ func BlindMessagesZr(zrs []*ml.Zr, PK *bbs.PublicKey, blindedMsgCount int, nonce
 
 // BlindSign signs disclosed and blinded messages using private key in compressed form.
 func BlindSign(messages []*bbs.SignatureMessage, msgCount int, commitment *ml.G1, privKeyBytes []byte, curve *ml.Curve) ([]byte, error) {
+	if commitment == nil || commitment.IsInfinity() {
+		return nil, errors.New("invalid blinded messages: commitment is the identity")
+	}
+
 	bl := bbs.NewBBSLib(curve)
 
 	privKey, err := bl.UnmarshalPrivateKey(privKeyBytes)

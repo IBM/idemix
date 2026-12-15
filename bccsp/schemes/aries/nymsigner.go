@@ -37,6 +37,16 @@ func (s *NymSigner) Sign(
 		return nil, fmt.Errorf("invalid issuer public key, expected *IssuerPublicKey, got [%T]", ipk)
 	}
 
+	if sk == nil || sk.IsZero() {
+		return nil, errors.New("invalid user secret key: zero")
+	}
+	if RNym == nil || RNym.IsZero() {
+		return nil, errors.New("invalid nym randomness: zero")
+	}
+	if Nym == nil || Nym.IsInfinity() {
+		return nil, errors.New("invalid nym: identity")
+	}
+
 	Nonce := s.Curve.NewRandomZr(s.Rng)
 
 	commit := bbs.NewBBSLib(s.Curve).NewProverCommittingG1()
@@ -79,6 +89,9 @@ func (s *NymSigner) Verify(
 
 	if Nym == nil {
 		return errors.New("invalid nym: nil")
+	}
+	if Nym.IsInfinity() {
+		return errors.New("invalid nym: identity")
 	}
 
 	if ipk.PKwG == nil || ipk.PKwG.H0 == nil {

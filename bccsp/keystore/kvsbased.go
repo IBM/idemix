@@ -116,10 +116,16 @@ func (ks *KVSStore) GetKey(ski []byte) (_ bccsp.Key, err error) {
 		if err != nil {
 			return nil, err
 		}
+		if pk.IsInfinity() {
+			return nil, fmt.Errorf("could not decode key [%s]: invalid nym: identity", id)
+		}
 
 		nymSk, err := ks.Curve.NewZrFromBytesCanonical(entry.NymSecretKey.Sk)
 		if err != nil {
 			return nil, fmt.Errorf("could not decode key [%s]: %w", id, err)
+		}
+		if nymSk.IsZero() {
+			return nil, fmt.Errorf("could not decode key [%s]: invalid nym randomness: zero", id)
 		}
 
 		key := &handlers.NymSecretKey{
@@ -153,6 +159,9 @@ func (ks *KVSStore) GetKey(ski []byte) (_ bccsp.Key, err error) {
 		if err != nil {
 			return nil, fmt.Errorf("could not decode key [%s]: %w", id, err)
 		}
+		if userSk.IsZero() {
+			return nil, fmt.Errorf("could not decode key [%s]: invalid user secret key: zero", id)
+		}
 
 		key := &handlers.UserSecretKey{
 			Exportable: entry.UserSecretKey.Exportable,
@@ -183,6 +192,12 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 		if key == nil || key.Sk == nil || key.Pk == nil {
 			return errors.New("invalid nym secret key: missing secret or public part")
 		}
+		if key.Sk.IsZero() {
+			return errors.New("invalid nym randomness: zero")
+		}
+		if key.Pk.IsInfinity() {
+			return errors.New("invalid nym: identity")
+		}
 		if ks.Translator == nil {
 			return errors.New("could not store key: store has no translator")
 		}
@@ -202,6 +217,9 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 	case *handlers.UserSecretKey:
 		if key == nil || key.Sk == nil {
 			return errors.New("invalid user secret key: missing secret")
+		}
+		if key.Sk.IsZero() {
+			return errors.New("invalid user secret key: zero")
 		}
 		entry.UserSecretKey = &UserSecretKey{
 			Sk:         key.Sk.Bytes(),

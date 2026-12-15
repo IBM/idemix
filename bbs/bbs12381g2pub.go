@@ -270,6 +270,10 @@ func (bbs *BBSG2Pub) SignWithKey(messages [][]byte, privKey *PrivateKey) ([]byte
 // SignWithKeyFr signs the one or more messages using BBS+ key pair.
 // The messages are supplied as scalars and not bytes.
 func (bbs *BBSG2Pub) SignWithKeyFr(messagesFr []*SignatureMessage, messagesCount int, privKey *PrivateKey) ([]byte, error) {
+	if privKey == nil || privKey.FR == nil || privKey.FR.IsZero() {
+		return nil, errors.New("invalid private key: zero")
+	}
+
 	var err error
 
 	pubKey := privKey.PublicKey()
@@ -298,6 +302,13 @@ func (bbs *BBSG2Pub) SignWithKeyFr(messagesFr []*SignatureMessage, messagesCount
 // construction of blind signing protocols, where `b` is constructed
 // jointly by requester and signer.
 func (bbs *BBSG2Pub) SignWithKeyB(b *ml.G1, messagesCount int, privKey *PrivateKey) ([]byte, error) {
+	if privKey == nil || privKey.FR == nil || privKey.FR.IsZero() {
+		return nil, errors.New("invalid private key: zero")
+	}
+	if b == nil || b.IsInfinity() {
+		return nil, errors.New("invalid commitment: B is the identity")
+	}
+
 	var err error
 
 	pubKey := privKey.PublicKey()
@@ -310,6 +321,11 @@ func (bbs *BBSG2Pub) SignWithKeyB(b *ml.G1, messagesCount int, privKey *PrivateK
 	e, s := bbs.lib.createRandSignatureFr(), bbs.lib.createRandSignatureFr()
 	exp := privKey.FR.Copy()
 	exp = exp.Plus(e)
+	for exp.IsZero() {
+		e = bbs.lib.createRandSignatureFr()
+		exp = privKey.FR.Copy()
+		exp = exp.Plus(e)
+	}
 	exp.InvModP(bbs.curve.GroupOrder)
 
 	b = b.Copy()

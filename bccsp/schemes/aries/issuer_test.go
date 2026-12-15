@@ -64,4 +64,15 @@ func TestIssuer(t *testing.T) {
 		_, err := issuer.NewPublicKeyFromBytes([]byte("resresistance is futile"), attrs)
 		assert.EqualError(t, err, "UnmarshalPublicKey failed [invalid size of public key]")
 	})
+
+	// The identity is the public key of the zero secret key: anyone could forge credentials under it.
+	t.Run("zero_secret_key", func(t *testing.T) {
+		_, err := issuer.NewKeyFromBytes(make([]byte, issuer.Curve.ScalarByteSize), attrs)
+		assert.EqualError(t, err, "UnmarshalPrivateKey failed [invalid private key: zero]")
+	})
+
+	t.Run("identity_public_key", func(t *testing.T) {
+		_, err := issuer.NewPublicKeyFromBytes(issuer.Curve.NewG2().Compressed(), attrs)
+		assert.EqualError(t, err, "UnmarshalPublicKey failed [invalid public key: identity]")
+	})
 }

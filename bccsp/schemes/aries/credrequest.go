@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 package aries
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/IBM/idemix/bccsp/types"
@@ -24,6 +25,10 @@ func (c *CredRequest) Blind(sk *math.Zr, key types.IssuerPublicKey, nonce []byte
 	ipk, ok := key.(*IssuerPublicKey)
 	if !ok {
 		return nil, nil, fmt.Errorf("invalid issuer public key, expected *IssuerPublicKey, got [%T]", ipk)
+	}
+
+	if sk == nil || sk.IsZero() {
+		return nil, nil, errors.New("invalid user secret key: zero")
 	}
 
 	zrs := make([]*math.Zr, ipk.N+1)

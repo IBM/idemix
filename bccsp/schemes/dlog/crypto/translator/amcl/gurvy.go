@@ -73,7 +73,7 @@ func (a *Gurvy) G1FromProto(e *ECP) (*math.G1, error) {
 	copy(bytes, e.X)
 	copy(bytes[l:], e.Y)
 
-	return a.C.NewG1FromBytes(bytes)
+	return checkG1(a.C.NewG1FromBytes(bytes))
 }
 
 func (a *Gurvy) G2ToProto(g2 *math.G2) *ECP2 {
@@ -108,5 +108,7 @@ func (a *Gurvy) G2FromProto(e *ECP2) (*math.G2, error) {
 	copy(bytes[2*l:3*l], e.Ya)
 	copy(bytes[3*l:], e.Yb)
 
-	return a.C.NewG2FromBytes(bytes)
+	p, err := a.C.NewG2FromBytes(bytes)
+
+	return checkG2(a.C, p, err)
 }

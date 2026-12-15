@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package keystore
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/IBM/idemix/bccsp/handlers"
@@ -125,5 +126,58 @@ func TestKVSStoreGetKeyCorruptedNym(t *testing.T) {
 	// truncated coordinates
 	require.NoError(t, k.Put("abce", &entry{NymSecretKey: &NymSecretKey{Sk: []byte{1}, Pk: &amcl.ECP{X: []byte{1}, Y: []byte{2}}}}))
 	_, err = ks.GetKey([]byte{0xab, 0xce})
+	require.Error(t, err)
+}
+
+func TestKVSStoreRejectsDegenerateKeys(t *testing.T) {
+	curve := math.Curves[math.BN254]
+	translator := &amcl.Gurvy{C: curve}
+
+	k, err := kvs.NewFileBased(t.TempDir())
+	require.NoError(t, err)
+	ks, err := NewKVSStore(k, curve, translator)
+	require.NoError(t, err)
+
+	// Zero user secret key: rejected by both StoreKey and GetKey (even if tampered in storage).
+	zeroUsk := handlers.NewUserSecretKey(curve.NewZrFromInt(0), true)
+	require.ErrorContains(t, ks.StoreKey(zeroUsk), "invalid user secret key: zero")
+	require.NoError(t, k.Put(hex.EncodeToString(zeroUsk.SKI()), &entry{
+		UserSecretKey: &UserSecretKey{Sk: zeroUsk.Sk.Bytes(), Exportable: true},
+	}))
+	_, err = ks.GetKey(zeroUsk.SKI())
+	require.ErrorContains(t, err, "invalid user secret key: zero")
+
+	// Zero nym randomness: rejected by both StoreKey and GetKey.
+	zeroNymSk, err := handlers.NewNymSecretKey(curve.NewZrFromInt(0), curve.GenG1, translator, true)
+	require.NoError(t, err)
+	require.ErrorContains(t, ks.StoreKey(zeroNymSk), "invalid nym randomness: zero")
+	pub, err := zeroNymSk.PublicKey()
+	require.NoError(t, err)
+	require.NoError(t, k.Put(hex.EncodeToString(pub.SKI()), &entry{
+		NymSecretKey: &NymSecretKey{
+			Ski:        zeroNymSk.Ski,
+			Sk:         zeroNymSk.Sk.Bytes(),
+			Pk:         translator.G1ToProto(zeroNymSk.Pk),
+			Exportable: true,
+		},
+	}))
+	_, err = ks.GetKey(pub.SKI())
+	require.ErrorContains(t, err, "invalid nym randomness: zero")
+
+	// Identity nym public key: rejected by both StoreKey and GetKey.
+	idNym, err := handlers.NewNymSecretKey(curve.NewZrFromInt(1), curve.NewG1(), translator, true)
+	require.NoError(t, err)
+	require.ErrorContains(t, ks.StoreKey(idNym), "invalid nym: identity")
+	idPub, err := idNym.PublicKey()
+	require.NoError(t, err)
+	require.NoError(t, k.Put(hex.EncodeToString(idPub.SKI()), &entry{
+		NymSecretKey: &NymSecretKey{
+			Ski:        idNym.Ski,
+			Sk:         idNym.Sk.Bytes(),
+			Pk:         translator.G1ToProto(idNym.Pk),
+			Exportable: true,
+		},
+	}))
+	_, err = ks.GetKey(idPub.SKI())
 	require.Error(t, err)
 }

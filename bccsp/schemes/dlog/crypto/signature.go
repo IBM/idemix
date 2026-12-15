@@ -272,6 +272,15 @@ func prepare(
 	if cred == nil || sk == nil || Nym == nil || RNym == nil || ipk == nil || rng == nil || cri == nil {
 		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, errors.New("cannot create idemix signature: received nil input")
 	}
+	if sk.IsZero() {
+		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, errors.New("cannot create idemix signature: user secret key is zero")
+	}
+	if RNym.IsZero() {
+		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, errors.New("cannot create idemix signature: nym randomness is zero")
+	}
+	if Nym.IsInfinity() {
+		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, errors.New("cannot create idemix signature: nym is the identity")
+	}
 
 	if rhIndex < 0 || rhIndex >= len(ipk.AttributeNames) || len(Disclosure) != len(ipk.AttributeNames) {
 		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, errors.New("cannot create idemix signature: received invalid input")
@@ -286,6 +295,9 @@ func prepare(
 
 	// Generate required randomness r_1, r_2
 	r1 := curve.NewRandomZr(rng)
+	for r1.IsZero() {
+		r1 = curve.NewRandomZr(rng)
+	}
 	r2 := curve.NewRandomZr(rng)
 	// Set r_3 as \frac{1}{r_1}
 	r3 := r1.Copy()
@@ -1065,8 +1077,20 @@ func (sig *Signature) ver(
 	// )
 
 	// Verify signature
+	if W.Equals(curve.NewG2()) {
+		return errors.New("signature invalid: issuer public key W is the identity")
+	}
 	if APrime.IsInfinity() {
 		return errors.New("signature invalid: APrime = 1")
+	}
+	if ABar.IsInfinity() {
+		return errors.New("signature invalid: ABar = 1")
+	}
+	if BPrime.IsInfinity() {
+		return errors.New("signature invalid: BPrime = 1")
+	}
+	if Nym.IsInfinity() {
+		return errors.New("signature invalid: Nym = 1")
 	}
 	temp1 := curve.Pairing(W, APrime)
 	temp2 := curve.Pairing(curve.GenG2, ABar)
@@ -1127,6 +1151,9 @@ func (sig *Signature) ver(
 		if err != nil {
 			return err
 		}
+		if EidNym.IsInfinity() {
+			return errors.New("signature invalid: EidNym = 1")
+		}
 		t4_eid.Sub(EidNym.Mul(ProofC))
 	}
 	var t4_rh *math.G1
@@ -1145,6 +1172,9 @@ func (sig *Signature) ver(
 		RhNym, err := t.G1FromProto(sig.RhNym.Nym)
 		if err != nil {
 			return err
+		}
+		if RhNym.IsInfinity() {
+			return errors.New("signature invalid: RhNym = 1")
 		}
 		t4_rh.Sub(RhNym.Mul(ProofC))
 	}
