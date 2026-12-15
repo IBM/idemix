@@ -76,7 +76,7 @@ func (i *Issuer) NewKeyFromBytes(raw []byte, attributes []string) (res bccsp.Iss
 		}
 	}()
 
-	sk, err := i.Idemix.NewIssuerKeyFromBytes(raw)
+	sk, err := i.Idemix.NewIssuerKeyFromBytesWithTranslator(raw, i.Translator)
 	if err != nil {
 		return
 	}

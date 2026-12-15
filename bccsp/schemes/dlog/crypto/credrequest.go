@@ -39,6 +39,9 @@ func (i *Idemix) NewCredRequest(sk *math.Zr, IssuerNonce []byte, ipk *IssuerPubl
 }
 
 func newCredRequest(sk *math.Zr, IssuerNonce []byte, ipk *IssuerPublicKey, rng io.Reader, curve *math.Curve, tr Translator) (*CredRequest, error) {
+	if sk == nil || sk.IsZero() {
+		return nil, errors.New("invalid user secret key: zero")
+	}
 	if len(IssuerNonce) != curve.ScalarByteSize {
 		return nil, fmt.Errorf("invalid issuer nonce, expected length %d, got %d", curve.ScalarByteSize, len(IssuerNonce))
 	}
@@ -110,6 +113,9 @@ func (m *CredRequest) Check(ipk *IssuerPublicKey, curve *math.Curve, tr Translat
 
 	if Nym == nil || IssuerNonce == nil || ProofC == nil || ProofS == nil {
 		return errors.New("one of the proof values is undefined")
+	}
+	if Nym.IsInfinity() {
+		return errors.New("credential request nym is the identity")
 	}
 
 	if len(IssuerNonce) != curve.ScalarByteSize {

@@ -48,6 +48,11 @@ func TestUser(t *testing.T) {
 		assert.Equal(t, sk, sk1)
 	})
 
+	t.Run("zero_key", func(t *testing.T) {
+		_, err := user.NewKeyFromBytes(make([]byte, user.Curve.ScalarByteSize))
+		assert.EqualError(t, err, "invalid user secret key: zero")
+	})
+
 	nym, r, err := user.MakeNym(sk, ipk)
 	require.NoError(t, err)
 

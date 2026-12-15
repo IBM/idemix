@@ -133,6 +133,9 @@ func (sc *Smartcard) NymVerify(proofBytes []byte, nymEid *math.G1, msg []byte) e
 	if nymEid == nil {
 		return errors.New("invalid nym eid: nil")
 	}
+	if nymEid.IsInfinity() {
+		return errors.New("invalid nym eid: identity")
+	}
 
 	expectedLen := 16 + 2*sc.Curve.G1ByteSize + 2*sc.Curve.ScalarByteSize
 	// proofs produced by physical cards carry the trailing APDU status word
@@ -153,11 +156,17 @@ func (sc *Smartcard) NymVerify(proofBytes []byte, nymEid *math.G1, msg []byte) e
 	if err != nil {
 		return fmt.Errorf("could not parse B, err %w", err)
 	}
+	if B.IsInfinity() {
+		return errors.New("invalid proof: B is the identity")
+	}
 	offset += sc.Curve.G1ByteSize
 
 	B_, err := sc.Curve.NewG1FromBytes(proofBytes[offset : offset+sc.Curve.G1ByteSize])
 	if err != nil {
 		return fmt.Errorf("could not parse B_, err %w", err)
+	}
+	if B_.IsInfinity() {
+		return errors.New("invalid proof: B_ is the identity")
 	}
 	offset += sc.Curve.G1ByteSize
 

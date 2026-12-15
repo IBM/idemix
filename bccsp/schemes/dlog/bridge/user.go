@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 package bridge
 
 import (
+	"errors"
 	"fmt"
 
 	idemix "github.com/IBM/idemix/bccsp/schemes/dlog/crypto"
@@ -29,6 +30,9 @@ func (u *User) NewKey() (res *math.Zr, err error) {
 	}()
 
 	res = u.Idemix.Curve.NewRandomZr(newRandOrPanic(u.Idemix.Curve))
+	for res.IsZero() {
+		res = u.Idemix.Curve.NewRandomZr(newRandOrPanic(u.Idemix.Curve))
+	}
 
 	return
 }
@@ -38,7 +42,15 @@ func (u *User) NewKeyFromBytes(raw []byte) (res *math.Zr, err error) {
 		return nil, fmt.Errorf("invalid length, expected [%d], got [%d]", u.Idemix.Curve.ScalarByteSize, len(raw))
 	}
 
-	return u.Idemix.Curve.NewZrFromBytesCanonical(raw)
+	sk, err := u.Idemix.Curve.NewZrFromBytesCanonical(raw)
+	if err != nil {
+		return nil, err
+	}
+	if sk.IsZero() {
+		return nil, errors.New("invalid user secret key: zero")
+	}
+
+	return sk, nil
 }
 
 // MakeNym generates a new pseudonym key-pair derived from the passed user secret key (sk) and issuer public key (ipk)
@@ -90,6 +102,12 @@ func (u *User) NewPublicNymFromBytes(raw []byte) (res *math.G1, err error) {
 	}()
 
 	res, err = u.Translator.G1FromRawBytes(raw)
+	if err != nil {
+		return nil, err
+	}
+	if res.IsInfinity() {
+		return nil, errors.New("invalid nym: identity")
+	}
 
 	return
 }

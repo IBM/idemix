@@ -31,6 +31,9 @@ func (b *BBSLib) ParseSignature(sigBytes []byte) (*Signature, error) {
 	if err != nil {
 		return nil, fmt.Errorf("deserialize G1 compressed signature: %w", err)
 	}
+	if pointG1.IsInfinity() {
+		return nil, errors.New("invalid signature: A is the identity")
+	}
 
 	e, err := b.parseFr(sigBytes[b.g1CompressedSize : b.g1CompressedSize+frCompressedSize])
 	if err != nil {
@@ -70,6 +73,18 @@ func (s *Signature) Verify(messages []*SignatureMessage, pubKey *PublicKeyWithGe
 
 // VerifyWithB is used for signature verification when B is already computed.
 func (s *Signature) VerifyWithB(messages []*SignatureMessage, pubKey *PublicKeyWithGenerators, b *ml.G1) error {
+	if s.A == nil || s.A.IsInfinity() {
+		return errors.New("invalid BLS12-381 signature: A is the identity")
+	}
+
+	if pubKey == nil || pubKey.w == nil || pubKey.w.Equals(s.curve.NewG2()) {
+		return errors.New("invalid public key: identity")
+	}
+
+	if b == nil || b.IsInfinity() {
+		return errors.New("invalid BLS12-381 signature: B is the identity")
+	}
+
 	p1 := s.A
 
 	q1 := s.curve.GenG2.Mul(FrToRepr(s.E))

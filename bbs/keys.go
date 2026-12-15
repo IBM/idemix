@@ -146,7 +146,7 @@ func hashToG1(data []byte, curve *ml.Curve) *ml.G1 {
 	return curve.HashToG1WithDomain(data, dstG1)
 }
 
-// UnmarshalPrivateKey unmarshals PrivateKey.
+// UnmarshalPrivateKey unmarshals PrivateKey. It rejects the zero scalar.
 func (b *BBSLib) UnmarshalPrivateKey(privKeyBytes []byte) (*PrivateKey, error) {
 	if len(privKeyBytes) != frCompressedSize {
 		return nil, errors.New("invalid size of private key")
@@ -155,6 +155,11 @@ func (b *BBSLib) UnmarshalPrivateKey(privKeyBytes []byte) (*PrivateKey, error) {
 	fr, err := b.parseFr(privKeyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("invalid private key: %w", err)
+	}
+
+	// A zero key gives the identity public key, under which anyone can forge signatures.
+	if fr.IsZero() {
+		return nil, errors.New("invalid private key: zero")
 	}
 
 	return &PrivateKey{
@@ -180,7 +185,7 @@ func (k *PrivateKey) PublicKey() *PublicKey {
 	}
 }
 
-// UnmarshalPublicKey parses a PublicKey from bytes.
+// UnmarshalPublicKey parses a PublicKey from bytes. It rejects the identity point.
 func (b *BBSLib) UnmarshalPublicKey(pubKeyBytes []byte) (*PublicKey, error) {
 	if len(pubKeyBytes) != b.bls12381G2PublicKeyLen {
 		return nil, errors.New("invalid size of public key")
@@ -189,6 +194,11 @@ func (b *BBSLib) UnmarshalPublicKey(pubKeyBytes []byte) (*PublicKey, error) {
 	pointG2, err := b.curve.NewG2FromCompressed(pubKeyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("deserialize public key: %w", err)
+	}
+
+	// The identity is the public key of the zero secret key, which anyone knows.
+	if pointG2.Equals(b.curve.NewG2()) {
+		return nil, errors.New("invalid public key: identity")
 	}
 
 	return &PublicKey{
@@ -216,6 +226,9 @@ func (b *BBSLib) GenerateKeyPair(h func() hash.Hash, seed []byte) (*PublicKey, *
 	}
 
 	privKeyFr := FrFromOKM(okm, b.curve)
+	if privKeyFr.IsZero() {
+		return nil, nil, errors.New("invalid private key: zero")
+	}
 
 	privKey := &PrivateKey{
 		FR:    privKeyFr,

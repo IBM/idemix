@@ -31,12 +31,12 @@ func (e *invalidPointError) Error() string { return e.public.Error() }
 
 func (e *invalidPointError) Unwrap() []error { return []error{e.public, e.cause} }
 
-// checkFp256bnG1 rejects the identity and any encoding the decoder refuses. Older AMCL decoders
+// checkG1 rejects the identity and any encoding the decoder refuses. Older AMCL decoders
 // map every malformed encoding (coordinates not reduced modulo p, off-curve points, points of
 // another curve) to the point at infinity without reporting an error, while newer mathlib
 // releases return an error instead; both are reported as errInvalidG1Point. No honest code path
 // serializes the identity of G1.
-func checkFp256bnG1(p *math.G1, err error) (*math.G1, error) {
+func checkG1(p *math.G1, err error) (*math.G1, error) {
 	if err != nil {
 		return nil, &invalidPointError{public: errInvalidG1Point, cause: err}
 	}
@@ -47,12 +47,12 @@ func checkFp256bnG1(p *math.G1, err error) (*math.G1, error) {
 	return p, nil
 }
 
-// checkFp256bnG2 is the G2 counterpart of checkFp256bnG1. Points outside the
+// checkG2 is the G2 counterpart of checkG1. Points outside the
 // order-r subgroup (the twist's group order has a large cofactor) are rejected
 // by the mathlib decoder itself, which checks subgroup membership for FP256BN
 // G2 points; TestFindingFp256bnG2FromProtoAcceptsPointOutsideSubgroup fails if
 // a mathlib upgrade or downgrade stops doing so.
-func checkFp256bnG2(c *math.Curve, p *math.G2, err error) (*math.G2, error) {
+func checkG2(c *math.Curve, p *math.G2, err error) (*math.G2, error) {
 	if err != nil {
 		return nil, &invalidPointError{public: errInvalidG2Point, cause: err}
 	}
@@ -118,7 +118,7 @@ func (a *Fp256bn) G1FromProto(e *ECP) (*math.G1, error) {
 	copy(bytes[1:], e.X)
 	copy(bytes[l+1:], e.Y)
 
-	return checkFp256bnG1(a.C.NewG1FromBytes(bytes))
+	return checkG1(a.C.NewG1FromBytes(bytes))
 }
 
 func (a *Fp256bn) G2ToProto(g2 *math.G2) *ECP2 {
@@ -159,7 +159,7 @@ func (a *Fp256bn) G2FromProto(e *ECP2) (*math.G2, error) {
 
 	p, err := a.C.NewG2FromBytes(bytes)
 
-	return checkFp256bnG2(a.C, p, err)
+	return checkG2(a.C, p, err)
 }
 
 type Fp256bnMiracl struct {
@@ -217,7 +217,7 @@ func (a *Fp256bnMiracl) G1FromProto(e *ECP) (*math.G1, error) {
 	copy(bytes[1:], e.X)
 	copy(bytes[l+1:], e.Y)
 
-	return checkFp256bnG1(a.C.NewG1FromBytes(bytes))
+	return checkG1(a.C.NewG1FromBytes(bytes))
 }
 
 func (a *Fp256bnMiracl) G2ToProto(g2 *math.G2) *ECP2 {
@@ -259,5 +259,5 @@ func (a *Fp256bnMiracl) G2FromProto(e *ECP2) (*math.G2, error) {
 
 	p, err := a.C.NewG2FromBytes(bytes)
 
-	return checkFp256bnG2(a.C, p, err)
+	return checkG2(a.C, p, err)
 }

@@ -35,10 +35,21 @@ func (r *RevocationAuthority) NewKey() (*ecdsa.PrivateKey, error) {
 
 // NewKeyFromBytes generates a long term signing key that will be used for revocation from the passed bytes
 func (r *RevocationAuthority) NewKeyFromBytes(raw []byte) (*ecdsa.PrivateKey, error) {
+	curve := elliptic.P384()
+	maxLen := (curve.Params().BitSize + 7) / 8
+	if len(raw) == 0 || len(raw) > maxLen {
+		return nil, fmt.Errorf("invalid revocation private key length %d", len(raw))
+	}
+
+	d := new(big.Int).SetBytes(raw)
+	if d.Sign() <= 0 || d.Cmp(curve.Params().N) >= 0 {
+		return nil, errors.New("invalid revocation private key: out of range")
+	}
+
 	priv := &ecdsa.PrivateKey{}
-	priv.D = new(big.Int).SetBytes(raw) //nolint:staticcheck
-	priv.Curve = elliptic.P384()
-	priv.X, priv.Y = elliptic.P384().ScalarBaseMult(priv.D.Bytes()) //nolint:staticcheck
+	priv.D = d //nolint:staticcheck
+	priv.Curve = curve
+	priv.X, priv.Y = curve.ScalarBaseMult(priv.D.Bytes()) //nolint:staticcheck
 
 	return priv, nil
 }

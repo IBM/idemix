@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 package aries
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/IBM/idemix/bbs"
@@ -76,6 +77,10 @@ func (c *Cred) Verify(sk *math.Zr, key types.IssuerPublicKey, credBytes []byte, 
 	ipk, ok := key.(*IssuerPublicKey)
 	if !ok {
 		return fmt.Errorf("invalid issuer public key, expected *IssuerPublicKey, got [%T]", ipk)
+	}
+
+	if sk == nil || sk.IsZero() {
+		return errors.New("invalid user secret key: zero")
 	}
 
 	credential := &Credential{}

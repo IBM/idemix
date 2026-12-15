@@ -34,6 +34,15 @@ func (i *Idemix) NewIssuerKey(AttributeNames []string, rng io.Reader, t Translat
 	return newIssuerKey(AttributeNames, rng, i.Curve, t)
 }
 
+func randomNonZeroZr(curve *math.Curve, rng io.Reader) *math.Zr {
+	r := curve.NewRandomZr(rng)
+	for r.IsZero() {
+		r = curve.NewRandomZr(rng)
+	}
+
+	return r
+}
+
 func newIssuerKey(AttributeNames []string, rng io.Reader, curve *math.Curve, t Translator) (*IssuerKey, error) {
 	// validate inputs
 
@@ -49,7 +58,7 @@ func newIssuerKey(AttributeNames []string, rng io.Reader, curve *math.Curve, t T
 	key := new(IssuerKey)
 
 	// generate issuer secret key
-	ISk := curve.NewRandomZr(rng)
+	ISk := randomNonZeroZr(curve, rng)
 	key.Isk = ISk.Bytes()
 
 	// generate the corresponding public key
@@ -62,18 +71,18 @@ func newIssuerKey(AttributeNames []string, rng io.Reader, curve *math.Curve, t T
 	// generate bases that correspond to the attributes
 	key.Ipk.HAttrs = make([]*amcl.ECP, len(AttributeNames))
 	for i := range AttributeNames {
-		key.Ipk.HAttrs[i] = t.G1ToProto(curve.GenG1.Mul(curve.NewRandomZr(rng)))
+		key.Ipk.HAttrs[i] = t.G1ToProto(curve.GenG1.Mul(randomNonZeroZr(curve, rng)))
 	}
 
 	// generate base for the secret key
-	HSk := curve.GenG1.Mul(curve.NewRandomZr(rng))
+	HSk := curve.GenG1.Mul(randomNonZeroZr(curve, rng))
 	key.Ipk.HSk = t.G1ToProto(HSk)
 
 	// generate base for the randomness
-	HRand := curve.GenG1.Mul(curve.NewRandomZr(rng))
+	HRand := curve.GenG1.Mul(randomNonZeroZr(curve, rng))
 	key.Ipk.HRand = t.G1ToProto(HRand)
 
-	BarG1 := curve.GenG1.Mul(curve.NewRandomZr(rng))
+	BarG1 := curve.GenG1.Mul(randomNonZeroZr(curve, rng))
 	key.Ipk.BarG1 = t.G1ToProto(BarG1)
 
 	BarG2 := BarG1.Mul(ISk)
@@ -118,20 +127,45 @@ func newIssuerKey(AttributeNames []string, rng io.Reader, curve *math.Curve, t T
 }
 
 func (i *Idemix) NewIssuerKeyFromBytes(raw []byte) (*IssuerKey, error) {
-	return newIssuerKeyFromBytes(raw)
+	return newIssuerKeyFromBytes(raw, i.Curve, i.Translator)
 }
 
-func newIssuerKeyFromBytes(raw []byte) (*IssuerKey, error) {
+func (i *Idemix) NewIssuerKeyFromBytesWithTranslator(raw []byte, t Translator) (*IssuerKey, error) {
+	if t == nil {
+		t = i.Translator
+	}
+
+	return newIssuerKeyFromBytes(raw, i.Curve, t)
+}
+
+func newIssuerKeyFromBytes(raw []byte, curve *math.Curve, t Translator) (*IssuerKey, error) {
+	if curve == nil || t == nil {
+		return nil, errors.New("cannot unmarshal issuer key: nil curve or translator")
+	}
+	if err := CheckTranslatorCurve(curve, t); err != nil {
+		return nil, fmt.Errorf("cannot unmarshal issuer key: %w", err)
+	}
+
 	ik := &IssuerKey{}
 	if err := proto.Unmarshal(raw, ik); err != nil {
 		return nil, err
 	}
 
-	// raw, err :=proto.Marshal(ik.Ipk.W)
-	// if err != nil {
-	//	panic(err)
-	// }
-	// fmt.Printf("IPKW : [%v]", ik.Ipk.W.Xa)
+	isk, err := curve.NewZrFromBytesCanonical(ik.GetIsk())
+	if err != nil {
+		return nil, fmt.Errorf("invalid issuer secret key: %w", err)
+	}
+	if isk.IsZero() {
+		return nil, errors.New("invalid issuer secret key: zero")
+	}
+
+	decoded, err := ik.GetIpk().CheckAndDecode(curve, t)
+	if err != nil {
+		return nil, fmt.Errorf("invalid issuer public key: %w", err)
+	}
+	if !decoded.w.Equals(curve.GenG2.Mul(isk)) {
+		return nil, errors.New("invalid issuer key: secret key does not match public key")
+	}
 
 	return ik, nil
 }

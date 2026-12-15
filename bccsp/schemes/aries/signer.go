@@ -480,6 +480,16 @@ func (s *Signer) Sign(
 		return nil, nil, fmt.Errorf("invalid issuer public key, expected *IssuerPublicKey, got [%T]", ipk)
 	}
 
+	if sigType != types.Smartcard && sigType != types.SmartcardNoNyms && (sk == nil || sk.IsZero()) {
+		return nil, nil, errors.New("invalid user secret key: zero")
+	}
+	if RNym == nil || RNym.IsZero() {
+		return nil, nil, errors.New("invalid nym randomness: zero")
+	}
+	if Nym == nil || Nym.IsInfinity() {
+		return nil, nil, errors.New("invalid nym: identity")
+	}
+
 	// /////////////////////
 	// handle revocation //
 	// /////////////////////
@@ -755,6 +765,9 @@ func (s *Signer) Verify(
 	if err != nil {
 		return fmt.Errorf("parse nym commit: %w", err)
 	}
+	if Nym.IsInfinity() {
+		return errors.New("invalid nym: identity")
+	}
 	if nym != nil && !nym.Equals(Nym) {
 		return errors.New("invalid nym, does not match the nym bound to the signature")
 	}
@@ -787,6 +800,9 @@ func (s *Signer) Verify(
 		if err != nil {
 			return fmt.Errorf("parse nym commit: %w", err)
 		}
+		if NymEid.IsInfinity() {
+			return errors.New("invalid nym eid: identity")
+		}
 	}
 
 	var rhNymProof *bbs.ProofG1
@@ -804,6 +820,9 @@ func (s *Signer) Verify(
 		RhNym, err = s.Curve.NewG1FromBytes(sig.NymRh)
 		if err != nil {
 			return fmt.Errorf("parse rh commit: %w", err)
+		}
+		if RhNym.IsInfinity() {
+			return errors.New("invalid rh nym: identity")
 		}
 	}
 
@@ -896,7 +915,7 @@ func (s *Signer) Verify(
 
 		if len(meta.EidNym) != 0 {
 			NymEID_, err := s.Curve.NewG1FromBytes(meta.EidNym)
-			if err != nil {
+			if err != nil || NymEID_.IsInfinity() {
 				return errors.New("signature invalid: nym eid validation failed, failed to unmarshal meta nym eid")
 			}
 			if !NymEID_.Equals(NymEid) {
@@ -924,7 +943,7 @@ func (s *Signer) Verify(
 
 		if len(meta.RhNym) != 0 {
 			RhNym_, err := s.Curve.NewG1FromBytes(meta.RhNym)
-			if err != nil {
+			if err != nil || RhNym_.IsInfinity() {
 				return errors.New("signature invalid: rh nym validation failed, failed to unmarshal meta rh nym")
 			}
 			if !RhNym_.Equals(RhNym) {
@@ -1070,6 +1089,10 @@ func (s *Signer) AuditNymEid(
 		return fmt.Errorf("invalid audit type [%d]", verType)
 	}
 
+	if NymEid.IsInfinity() {
+		return errors.New("invalid nym eid: identity")
+	}
+
 	eidAttr := bbs.FrFromOKM([]byte(enrollmentID), s.Curve)
 
 	if eidIndex >= skIndex {
@@ -1126,6 +1149,10 @@ func (s *Signer) AuditNymRh(
 		}
 	default:
 		return fmt.Errorf("invalid audit type [%d]", verType)
+	}
+
+	if RhNym.IsInfinity() {
+		return errors.New("invalid rh nym: identity")
 	}
 
 	rhAttr := bbs.FrFromOKM([]byte(revocationHandle), s.Curve)

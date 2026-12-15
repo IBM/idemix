@@ -74,6 +74,9 @@ func (p *PoKOfSignatureProvider) PoKOfSignatureB(signature *Signature, messages 
 	}
 
 	r1, r2 := p.Bl.createRandSignatureFr(), p.Bl.createRandSignatureFr()
+	for r1.IsZero() {
+		r1 = p.Bl.createRandSignatureFr()
+	}
 	aPrime := signature.A.Mul(FrToRepr(r1))
 
 	aBarDenom := aPrime.Mul(FrToRepr(signature.E))

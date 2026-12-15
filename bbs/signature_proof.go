@@ -69,6 +69,10 @@ func (sp *PoKOfSignatureProof) Verify(challenge *ml.Zr, pubKey *PublicKeyWithGen
 	// (smartcard mode). For honest proofs A' = A*r1 with A != O and r1 != 0,
 	// Abar = x*A' != O and d = b*r1 - H0*r2 is the identity only with
 	// negligible probability, so rejecting all three is sound.
+	if pubKey == nil || pubKey.w == nil || pubKey.w.Equals(sp.curve.NewG2()) {
+		return errors.New("bad signature: public key is the identity")
+	}
+
 	if sp.aPrime == nil || sp.aPrime.IsInfinity() {
 		return errors.New("bad signature: A' is the identity")
 	}

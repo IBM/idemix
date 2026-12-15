@@ -153,7 +153,14 @@ func newCredential(key *IssuerKey, m *CredRequest, attrs []*math.Zr, rng io.Read
 	if err != nil {
 		return nil, fmt.Errorf("invalid issuer secret key: %w", err)
 	}
+	if ISk.IsZero() {
+		return nil, errors.New("invalid issuer secret key: zero")
+	}
 	Exp := curve.ModAdd(ISk, E, curve.GroupOrder)
+	for Exp.IsZero() {
+		E = curve.NewRandomZr(rng)
+		Exp = curve.ModAdd(ISk, E, curve.GroupOrder)
+	}
 	Exp.InvModP(curve.GroupOrder)
 	// Finalise A as B^Exp
 	A := B.Mul(Exp)
@@ -195,15 +202,24 @@ func (cred *Credential) VerDecoded(sk *math.Zr, ipk *DecodedIssuerPublicKey, cur
 
 func (cred *Credential) ver(sk *math.Zr, ipk issuerKeyView, curve *math.Curve, t Translator) error {
 	// Validate Input
+	if sk == nil || sk.IsZero() {
+		return errors.New("invalid user secret key: zero")
+	}
 
 	// - parse the credential
 	A, err := t.G1FromProto(cred.GetA())
 	if err != nil {
 		return err
 	}
+	if A.IsInfinity() {
+		return errors.New("credential is not cryptographically valid: A is the identity")
+	}
 	B, err := t.G1FromProto(cred.GetB())
 	if err != nil {
 		return err
+	}
+	if B.IsInfinity() {
+		return errors.New("credential is not cryptographically valid: B is the identity")
 	}
 	E, err := curve.NewZrFromBytesCanonical(cred.GetE())
 	if err != nil {
@@ -262,6 +278,9 @@ func (cred *Credential) ver(sk *math.Zr, ipk issuerKeyView, curve *math.Curve, t
 	W, err := ipk.g2W(t)
 	if err != nil {
 		return err
+	}
+	if W.Equals(curve.NewG2()) {
+		return errors.New("credential is not cryptographically valid: issuer public key W is the identity")
 	}
 
 	// Verify BBS+ signature. Namely: e(w \cdot g_2^e, A) =? e(g_2, B)
